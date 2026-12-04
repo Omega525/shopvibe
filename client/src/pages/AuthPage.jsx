@@ -6,52 +6,107 @@ import { useAuth } from '../context/AuthContext';
 
 export default function AuthPage() {
   const [searchParams] = useSearchParams();
-  const initialRole = searchParams.get('role');
+  const navigate = useNavigate();
+  const { login } = useAuth();
 
-  const [isLogin, setIsLogin] = useState(initialRole !== 'seller');
+  const rawRole = searchParams?.get('role') || 'customer';
+  const initialRole = ['customer', 'seller', 'admin'].includes(rawRole) ? rawRole : 'customer';
+  const rawMode = searchParams?.get('mode');
+  const rawRedirect = searchParams?.get('redirect') || '';
+  const redirectPath = rawRedirect.startsWith('/') ? rawRedirect : '';
+
+  const [isLogin, setIsLogin] = useState(
+    rawMode === 'register' ? false : rawMode === 'login' ? true : initialRole !== 'seller'
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
-    role: initialRole === 'seller' ? 'seller' : 'customer',
+    role: initialRole,
     storeName: '',
   });
   const [message, setMessage] = useState('');
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (searchParams.get('role') === 'seller') {
+    const nextRoleParam = searchParams?.get('role');
+    const nextModeParam = searchParams?.get('mode');
+
+    if (nextRoleParam && ['customer', 'seller', 'admin'].includes(nextRoleParam)) {
+      setForm((prev) => ({ ...prev, role: nextRoleParam }));
+      if (!nextModeParam) {
+        setIsLogin(nextRoleParam !== 'seller');
+      }
+    }
+
+    if (nextModeParam === 'login') {
+      setIsLogin(true);
+    } else if (nextModeParam === 'register') {
       setIsLogin(false);
-      setForm((prev) => ({ ...prev, role: 'seller' }));
     }
   }, [searchParams]);
 
+  const navigateAfterAuth = (loggedInUser) => {
+    const role = loggedInUser?.role;
+    if (role === 'customer' && redirectPath) {
+      navigate(redirectPath);
+      return;
+    }
+    if (role === 'seller') {
+      navigate('/seller');
+    } else if (role === 'admin') {
+      navigate('/admin');
+    } else {
+      navigate('/');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setMessage('');
+    setSubmitting(true);
+
     try {
       if (isLogin) {
-        const { data } = await API.post('/auth/login', { email: form.email, password: form.password });
+        const { data } = await API.post('/auth/login', {
+          email: form.email.trim(),
+          password: form.password,
+        });
+        if (!data?.user || !data?.token) {
+          setMessage('Invalid login response from server.');
+          return;
+        }
         login(data.user, data.token);
-        if (data.user.role === 'seller') navigate('/seller');
-        else if (data.user.role === 'admin') navigate('/admin');
-        else navigate('/');
+        navigateAfterAuth(data.user);
       } else {
-        const { data } = await API.post('/auth/register', form);
-        setMessage(data.message);
+        const payload = {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role: form.role,
+          ...(form.role === 'seller' ? { storeName: form.storeName.trim() } : {}),
+        };
+        const { data } = await API.post('/auth/register', payload);
+        setMessage(data?.message || 'Registration successful. Please sign in.');
         setIsLogin(true);
       }
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Something went wrong');
+      setMessage(err?.response?.data?.message || err?.message || 'Something went wrong');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="max-w-md mx-auto mt-14 p-8 bg-white rounded-2xl shadow-md">
-      <h2 className="text-2xl font-bold text-center mb-6">
-        {isLogin ? 'Welcome Back to ShopVibe' : form.role === 'seller' ? 'Open Your ShopVibe Store' : 'Create a ShopVibe Account'}
+    <div className="max-w-md mx-auto mt-14 p-8 bg-white rounded-2xl shadow-md border border-slate-100">
+      <h2 className="text-2xl font-bold text-center mb-6 text-slate-900">
+        {isLogin
+          ? 'Welcome Back to ShopVibe'
+          : form.role === 'seller'
+          ? 'Open Your ShopVibe Store'
+          : 'Create a ShopVibe Account'}
       </h2>
 
       {message && (
@@ -67,26 +122,27 @@ export default function AuthPage() {
               type="text"
               placeholder="Full Name"
               required
-              className="w-full p-3 border rounded-lg"
+              className="w-full p-3 border rounded-lg text-sm"
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
             />
             <select
-              className="w-full p-3 border rounded-lg bg-white"
+              className="w-full p-3 border rounded-lg bg-white text-sm"
               value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, role: e.target.value }))}
             >
-              <option value="customer">Customer (Shop & Buy)</option>
+              <option value="customer">Customer (Shop &amp; Buy)</option>
               <option value="seller">Seller (Open a Store)</option>
+              <option value="admin">Admin (Platform Manager)</option>
             </select>
             {form.role === 'seller' && (
               <input
                 type="text"
                 placeholder="Store Name"
                 required
-                className="w-full p-3 border rounded-lg"
+                className="w-full p-3 border rounded-lg text-sm"
                 value={form.storeName}
-                onChange={(e) => setForm({ ...form, storeName: e.target.value })}
+                onChange={(e) => setForm((prev) => ({ ...prev, storeName: e.target.value }))}
               />
             )}
           </>
@@ -96,20 +152,19 @@ export default function AuthPage() {
           type="email"
           placeholder="Email Address"
           required
-          className="w-full p-3 border rounded-lg"
+          className="w-full p-3 border rounded-lg text-sm"
           value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
         />
 
-        {/* Password Field with Eye Toggle */}
         <div className="relative">
           <input
             type={showPassword ? 'text' : 'password'}
             placeholder="Password"
             required
-            className="w-full p-3 pr-11 border rounded-lg"
+            className="w-full p-3 pr-11 border rounded-lg text-sm"
             value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
           />
           <button
             type="button"
@@ -123,15 +178,23 @@ export default function AuthPage() {
 
         <button
           type="submit"
-          className="w-full py-3 font-semibold text-white rounded-lg bg-gradient-to-r from-vibe-blue via-vibe-purple to-vibe-coral cursor-pointer"
+          disabled={submitting}
+          className="w-full py-3 font-semibold text-white rounded-lg bg-gradient-to-r from-vibe-blue via-vibe-purple to-vibe-coral disabled:opacity-60 cursor-pointer"
         >
-          {isLogin ? 'Sign In' : 'Register'}
+          {submitting ? 'Please wait...' : isLogin ? 'Sign In' : 'Register'}
         </button>
       </form>
 
       <p className="mt-4 text-center text-sm text-slate-600">
         {isLogin ? "Don't have an account?" : 'Already have an account?'}{' '}
-        <button onClick={() => setIsLogin(!isLogin)} className="text-vibe-blue font-semibold underline cursor-pointer">
+        <button
+          type="button"
+          onClick={() => {
+            setMessage('');
+            setIsLogin((prev) => !prev);
+          }}
+          className="text-vibe-blue font-semibold underline cursor-pointer"
+        >
           {isLogin ? 'Register' : 'Login'}
         </button>
       </p>

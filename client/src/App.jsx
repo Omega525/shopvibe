@@ -8,6 +8,8 @@ import SellerPortal from './pages/SellerPortal';
 import AdminPortal from './pages/AdminPortal';
 import AccountPage from './pages/AccountPage';
 import CartPage from './pages/CartPage';
+import ProductDetailPage from './pages/ProductDetailPage';
+import PaymentPage from './pages/PaymentPage';  
 
 export default function App() {
   return (
@@ -23,6 +25,8 @@ export default function App() {
               <Route path="/seller" element={<SellerPortal />} />
               <Route path="/admin" element={<AdminPortal />} />
               <Route path="/account" element={<AccountPage />} />
+              <Route path="/product/:id" element={<ProductDetailPage />} />
+              <Route path="/payment" element={<PaymentPage />} />
             </Routes>
           </div>
         </BrowserRouter>

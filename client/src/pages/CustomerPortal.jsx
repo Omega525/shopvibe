@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -100,7 +100,7 @@ const HERO_SLIDES = [
 
 const ORDER_STEPS = ['pending', 'processing', 'shipped', 'delivered'];
 
-function ProductCard({ product, onAddToCart, onOpenDetails, onTagClick }) {
+function ProductCard({ product, onAddToCart, onOpenProduct, onTagClick }) {
   const gallery = product.images?.length > 0 ? product.images : [product.imageUrl];
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState(product.sizes?.[0] || '');
@@ -130,7 +130,7 @@ function ProductCard({ product, onAddToCart, onOpenDetails, onTagClick }) {
     >
       <div>
         <div
-          onClick={() => onOpenDetails(product, activeImgIdx)}
+          onClick={() => onOpenProduct(product)}
           className="relative group mb-3 rounded-xl overflow-hidden bg-slate-100 h-48 cursor-pointer"
         >
           <img
@@ -149,7 +149,7 @@ function ProductCard({ product, onAddToCart, onOpenDetails, onTagClick }) {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onOpenDetails(product, activeImgIdx);
+              onOpenProduct(product);
             }}
             className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs hover:bg-black/80 cursor-pointer"
           >
@@ -200,7 +200,7 @@ function ProductCard({ product, onAddToCart, onOpenDetails, onTagClick }) {
           {product.category}
         </span>
         <h3
-          onClick={() => onOpenDetails(product, activeImgIdx)}
+          onClick={() => onOpenProduct(product)}
           className="text-lg font-bold text-slate-900 leading-snug hover:text-vibe-purple transition-colors cursor-pointer"
         >
           {product.title}
@@ -264,7 +264,7 @@ function ProductCard({ product, onAddToCart, onOpenDetails, onTagClick }) {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onOpenDetails(product, activeImgIdx)}
+            onClick={() => onOpenProduct(product)}
             className="px-2.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
           >
             Details
@@ -323,19 +323,28 @@ function matchesSmartSearch(product, rawQuery) {
 
 export default function CustomerPortal() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { addToCart, totalItems } = useCart();
 
   const [products, setProducts] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(
+    () => searchParams.get('category') || 'All'
+  );
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const [activeSlide, setActiveSlide] = useState(0);
   const [orders, setOrders] = useState([]);
-  const [detailModal, setDetailModal] = useState({ product: null, index: 0, size: '' });
   const [cartToast, setCartToast] = useState(null);
 
   const topDealsRef = useRef(null);
   const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    const qParam = searchParams.get('q');
+    const catParam = searchParams.get('category');
+    if (qParam !== null) setSearchQuery(qParam);
+    if (catParam !== null) setSelectedCategory(catParam);
+  }, [searchParams]);
 
   const handleAddToCartWithPopup = (product, size) => {
     addToCart(product, size);
@@ -405,11 +414,10 @@ export default function CustomerPortal() {
     topDealsRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
   };
 
-  const modalImages = detailModal.product
-    ? detailModal.product.images?.length > 0
-      ? detailModal.product.images
-      : [detailModal.product.imageUrl]
-    : [];
+  const openProductPage = (targetProduct) => {
+    if (!targetProduct?._id) return;
+    navigate(`/product/${targetProduct._id}`);
+  };
 
   const currentSlide = HERO_SLIDES[activeSlide];
 
@@ -753,13 +761,7 @@ export default function CustomerPortal() {
                 return (
                   <div
                     key={`deal-${deal._id}`}
-                    onClick={() =>
-                      setDetailModal({
-                        product: deal,
-                        index: 0,
-                        size: deal.sizes?.[0] || '',
-                      })
-                    }
+                    onClick={() => openProductPage(deal)}
                     className="w-52 shrink-0 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:shadow-md transition p-3 flex flex-col justify-between cursor-pointer group"
                   >
                     <div>
@@ -831,13 +833,7 @@ export default function CustomerPortal() {
                   key={p._id}
                   product={p}
                   onAddToCart={handleAddToCartWithPopup}
-                  onOpenDetails={(product, index) =>
-                    setDetailModal({
-                      product,
-                      index,
-                      size: product.sizes?.[0] || '',
-                    })
-                  }
+                  onOpenProduct={openProductPage}
                   onTagClick={(tag) => setSearchQuery(tag)}
                 />
               ))}
@@ -913,202 +909,6 @@ export default function CustomerPortal() {
             )}
           </div>
         )}
-
-        {/* Full Product Details Modal */}
-        {detailModal.product && (
-          <div
-            onClick={() => setDetailModal({ product: null, index: 0, size: '' })}
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="space-y-3">
-                <div className="relative bg-slate-100 rounded-2xl overflow-hidden h-72 sm:h-80 flex items-center justify-center border">
-                  <img
-                    src={modalImages[detailModal.index]}
-                    alt={detailModal.product.title}
-                    className="max-h-full max-w-full object-contain"
-                  />
-                  {modalImages.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDetailModal((prev) => ({
-                            ...prev,
-                            index: prev.index === 0 ? modalImages.length - 1 : prev.index - 1,
-                          }))
-                        }
-                        className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center cursor-pointer"
-                      >
-                        <ChevronLeft className="w-5 h-5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDetailModal((prev) => ({
-                            ...prev,
-                            index: prev.index === modalImages.length - 1 ? 0 : prev.index + 1,
-                          }))
-                        }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center cursor-pointer"
-                      >
-                        <ChevronRight className="w-5 h-5" />
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 overflow-x-auto py-1">
-                  {modalImages.map((img, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setDetailModal((prev) => ({ ...prev, index: idx }))}
-                      className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition cursor-pointer ${
-                        idx === detailModal.index
-                          ? 'border-vibe-purple scale-105'
-                          : 'border-transparent opacity-65 hover:opacity-100'
-                      }`}
-                    >
-                      <img src={img} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-bold uppercase text-vibe-purple">
-                        {detailModal.product.category}
-                      </span>
-                      <h2 className="text-2xl font-extrabold text-slate-900 mt-0.5">
-                        {detailModal.product.title}
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDetailModal({ product: null, index: 0, size: '' })}
-                      className="p-2 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-baseline gap-2.5 flex-wrap">
-                    <span className="text-3xl font-extrabold text-vibe-blue">
-                      ₹{getFinalProductPrice(detailModal.product).toLocaleString('en-IN')}
-                    </span>
-                    {Number(detailModal.product.discountPercentage || 0) > 0 && (
-                      <>
-                        <span className="text-base text-slate-400 line-through">
-                          ₹{detailModal.product.price.toLocaleString('en-IN')}
-                        </span>
-                        <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">
-                          {detailModal.product.discountPercentage}% OFF
-                        </span>
-                      </>
-                    )}
-                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                      {detailModal.product.stock > 0
-                        ? `${detailModal.product.stock} in stock`
-                        : 'Out of stock'}
-                    </span>
-                  </div>
-
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    {detailModal.product.description}
-                  </p>
-
-                  {detailModal.product.hashtags?.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-bold text-slate-500">Specifications &amp; Tags:</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {detailModal.product.hashtags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => {
-                              setSearchQuery(`#${tag}`);
-                              setDetailModal({ product: null, index: 0, size: '' });
-                            }}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-50 text-vibe-purple border border-purple-200 hover:bg-vibe-purple hover:text-white transition cursor-pointer"
-                          >
-                            #{tag}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {detailModal.product.sizes?.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-bold text-slate-500">Select Size:</p>
-                      <div className="flex gap-2">
-                        {detailModal.product.sizes.map((sz) => (
-                          <button
-                            key={sz}
-                            type="button"
-                            onClick={() => setDetailModal((prev) => ({ ...prev, size: sz }))}
-                            className={`w-10 h-10 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                              detailModal.size === sz
-                                ? 'bg-vibe-purple text-white border-vibe-purple'
-                                : 'bg-white text-slate-700 border-slate-200 hover:border-vibe-purple'
-                            }`}
-                          >
-                            {sz}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 text-xs text-slate-600">
-                    <p className="flex items-center gap-2 font-medium">
-                      <Truck className="w-4 h-4 text-vibe-purple icon-pop" />
-                      Fast Delivery by 2–4 business days
-                    </p>
-                    <p className="flex items-center gap-2 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 icon-pop" />
-                      Sold by{' '}
-                      {detailModal.product.seller?.storeName || detailModal.product.seller?.name}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-3 border-t">
-                  <button
-                    type="button"
-                    disabled={detailModal.product.stock === 0}
-                    onClick={() => {
-                      handleAddToCartWithPopup(detailModal.product, detailModal.size);
-                      setDetailModal({ product: null, index: 0, size: '' });
-                    }}
-                    className="py-3 px-4 rounded-xl font-bold text-sm text-white bg-vibe-purple hover:opacity-95 disabled:bg-slate-300 transition cursor-pointer"
-                  >
-                    Add to Cart
-                  </button>
-                  <button
-                    type="button"
-                    disabled={detailModal.product.stock === 0}
-                    onClick={() => {
-                      addToCart(detailModal.product, detailModal.size);
-                      setDetailModal({ product: null, index: 0, size: '' });
-                      navigate('/cart');
-                    }}
-                    className="py-3 px-4 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-vibe-coral to-orange-600 hover:opacity-95 disabled:bg-slate-300 transition cursor-pointer"
-                  >
-                    Buy Now
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Customer Shopping AI Agent */}
@@ -1119,9 +919,7 @@ export default function CustomerPortal() {
         onApplySearch={setSearchQuery}
         onSelectCategory={setSelectedCategory}
         onAddToCart={handleAddToCartWithPopup}
-        onOpenDetails={(product, index) =>
-          setDetailModal({ product, index, size: product.sizes?.[0] || '' })
-        }
+        onOpenDetails={openProductPage}
       />
     </div>
   );
